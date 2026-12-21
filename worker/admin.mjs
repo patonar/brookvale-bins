@@ -40,10 +40,18 @@ async function isAllowed(req,env){
 }
 async function github(env,method='GET',payload){
  if(!env.GITHUB_SCHEDULE_TOKEN)throw fail('Date editing needs the GitHub schedule token.',503);
- const result=await fetch(GITHUB+(method==='GET'?'?ref=main':''),{method,redirect:'error',signal:AbortSignal.timeout(12000),headers:{Authorization:'Bearer '+env.GITHUB_SCHEDULE_TOKEN,Accept:'application/vnd.github+json','User-Agent':'Brookvale-Bins-Admin','X-GitHub-Api-Version':'2022-11-28',...(payload?{'Content-Type':'application/json'}:{})},...(payload?{body:JSON.stringify(payload)}:{})});
+ let result;
+ try{
+  // Workers before 2026-12-22 reject redirect:'error' before sending the request.
+  // Manual mode never follows a redirect or forwards the Authorization header.
+  result=await fetch(GITHUB+(method==='GET'?'?ref=main':''),{method,redirect:'manual',signal:AbortSignal.timeout(12000),headers:{Authorization:'Bearer '+env.GITHUB_SCHEDULE_TOKEN,Accept:'application/vnd.github+json','User-Agent':'Brookvale-Bins-Admin','X-GitHub-Api-Version':'2022-11-28',...(payload?{'Content-Type':'application/json'}:{})},...(payload?{body:JSON.stringify(payload)}:{})});
+ }catch(e){throw fail(e?.name==='TimeoutError'||e?.name==='AbortError'?'GitHub schedule request timed out. Try refreshing.':'Could not connect to GitHub. Try refreshing.',502);}
  if([409,422].includes(result.status))throw fail('Schedule changed since you opened it. Refresh and try again.',409);
- if(!result.ok)throw fail('GitHub rejected the request. Check the schedule token and repository permissions.',502);
- return result.json();
+ if(result.status>=300&&result.status<400)throw fail('GitHub returned an unexpected redirect. No credentials were forwarded.',502);
+ if(result.status===401)throw fail('GitHub rejected the schedule token (401). Check that it is valid and has not expired.',502);
+ if(result.status===403||result.status===404)throw fail('GitHub denied schedule access (HTTP '+result.status+'). Check the repository and Contents permissions.',502);
+ if(!result.ok)throw fail('GitHub returned HTTP '+result.status+'. Try refreshing or check the schedule token.',502);
+ try{return await result.json();}catch{throw fail('GitHub returned an unreadable schedule response.',502);}
 }
 async function repositorySchedule(env){
  const file=await github(env);
@@ -54,13 +62,13 @@ export function metric(env,type){
  try{env.ANALYTICS?.writeDataPoint({indexes:[type],blobs:[type],doubles:[1]});}catch{/* Analytics must never interrupt reminders. */}
 }
 async function publicSchedule(){
- try{const r=await fetch('https://patonar.github.io/brookvale-bins/collections.json',{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)return null;const value=await r.json();return Array.isArray(value)?value:null;}catch{return null;}
+ try{const r=await fetch('https://patonar.github.io/brookvale-bins/collections.json',{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)return null;const value=await r.json();return Array.isArray(value)?value:null;}catch{return null;}
 }
 async function analytics(env){
  if(!env.ANALYTICS_READ_TOKEN)return null;
  try{
  const sql="SELECT blob1 AS metric, SUM(_sample_interval * double1) AS total FROM brookvale_metrics WHERE timestamp >= NOW() - INTERVAL '7' DAY GROUP BY metric";
- const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+ACCOUNT+'/analytics_engine/sql',{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),headers:{Authorization:'Bearer '+env.ANALYTICS_READ_TOKEN},body:sql});
+ const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+ACCOUNT+'/analytics_engine/sql',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(8000),headers:{Authorization:'Bearer '+env.ANALYTICS_READ_TOKEN},body:sql});
  if(!r.ok)return null;
  const value=await r.json();if(!Array.isArray(value.data))return null;
  const counts={opens:0,subscribe:0,accepted:0,failed:0,expired:0};

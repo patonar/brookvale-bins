@@ -127,6 +127,7 @@ test('admin authentication, no secret or device identifiers in responses, origin
  const saved=globalThis.fetch;
  try{
  globalThis.fetch=async(url,opts)=>{
+  assert.equal(opts.redirect,'manual','Worker compatibility date requires manual redirect handling');
   if(url.includes('analytics_engine'))return Response.json({data:[{metric:'opens',total:12}]});
   if(url.includes('patonar.github.io/brookvale-bins/collections.json'))return Response.json(rows);
   assert.ok(url.startsWith('https://api.github.com/repos/patonar/brookvale-bins/contents/collections.csv'));
@@ -156,4 +157,22 @@ test('aggregate metric tracking never exposes device identifiers or changes subs
  assert.doesNotMatch(JSON.stringify(events),/endpoint|token|p256dh/);
  env.ANALYTICS={writeDataPoint(){throw Error('analytics down')}};
  assert.equal((await handle(post('/visit',{}),env)).status,200);
+});
+
+test('admin GitHub errors are actionable and redirects are never followed',async()=>{
+ const {env}=fixture();env.ADMIN_PASSWORD='test-only-password-abcdef12345';env.GITHUB_SCHEDULE_TOKEN='fake-secret-token';
+ const req=()=>new Request('https://example.workers.dev/admin/api/status',{headers:{Authorization:'Bearer '+env.ADMIN_PASSWORD}});
+ const saved=globalThis.fetch;let status=302,requests=0;
+ try{
+ globalThis.fetch=async(url,opts)=>{
+  assert.equal(opts.redirect,'manual');
+  if(url.includes('patonar.github.io/'))return Response.json(rows);
+  requests++;return new Response(null,{status,headers:{Location:'https://untrusted.example/'}});
+ };
+ let data=await (await handle(req(),env)).json();assert.match(data.sourceError,/unexpected redirect/);assert.equal(requests,1);
+ status=401;data=await (await handle(req(),env)).json();assert.match(data.sourceError,/token \(401\)/);
+ status=403;data=await (await handle(req(),env)).json();assert.match(data.sourceError,/Contents permissions/);
+ globalThis.fetch=async()=>{throw new TypeError('secret fake-secret-token')};
+ data=await (await handle(req(),env)).json();assert.match(data.sourceError,/connect to GitHub/);assert.doesNotMatch(JSON.stringify(data),/fake-secret-token/);
+ }finally{globalThis.fetch=saved;}
 });
