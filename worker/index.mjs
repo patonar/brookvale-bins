@@ -42,13 +42,15 @@ export async function handle(req,env){
   return reply({ok:true});
  }
  if(path==='/unsubscribe'){if(old)await env.SUBSCRIPTIONS.delete(key);return reply({ok:true});}
- if(!old)throw fail('Enable reminders first',404);
- await limit(env.TEST_LIMIT,id);await limit(env.TEST_LIMIT,'ip:'+(req.headers.get('CF-Connecting-IP')||'unknown'));
- const result=await send(old.subscription,{title:'Brookvale Bins test',body:'Your bin reminders are working!',tag:'test'},jwk);
+ if(!old)throw fail('Subscription not yet available. Wait a minute and try again.',404);
+ try{await limit(env.TEST_LIMIT,id);await limit(env.TEST_LIMIT,'ip:'+(req.headers.get('CF-Connecting-IP')||'unknown'));}
+ catch(e){if(e.status)throw e;throw fail('Test rate limiter temporarily unavailable.',503);}
+ let providerReason='';
+ const result=await send(old.subscription,{title:'Brookvale Bins test',body:'Your bin reminders are working!',tag:'test-'+Date.now()},jwk,{test:true,onReject:r=>providerReason=r});
  if([404,410].includes(result)){await env.SUBSCRIPTIONS.delete(key);throw fail('Subscription expired. Turn off and enable reminders again.',410)}
- if(result<200||result>=300)throw fail('Push service rejected the notification',502);
+ if(result<200||result>=300)throw fail('Push service rejected the notification (HTTP '+result+(providerReason?': '+providerReason:'')+').',502);
  return reply({ok:true});
- }catch(e){return reply({error:e.status?e.message:'Reminder service unavailable'},e.status||400)}
+ }catch(e){if(!e.status)console.warn('Reminder API failed',e.name||'Error');return reply({error:e.status?e.message:'Reminder service unavailable ('+(e instanceof SyntaxError?'invalid request or configuration':'internal error')+').'},e.status||500)}
 }
 export async function runSchedule(when,env){
  const task=due(when,rows);if(!task)return;

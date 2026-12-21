@@ -85,3 +85,19 @@ test('queue transient errors retry, permanent errors do not',async()=>{
  await consume(message,env,async()=>503,new Date('2026-12-30T19:00Z'));assert.equal(retries,1);assert.equal(acks,0);
  await consume(message,env,async()=>403,new Date('2026-12-30T19:00Z'));assert.equal(acks,1);
 });
+test('test request is high urgency and provider errors are reported safely',async()=>{
+ const {env}=fixture();await handle(post('/subscribe'),env);
+ const saved=globalThis.fetch;
+ try{
+  globalThis.fetch=async(url,options)=>{
+   assert.equal(url,sub.endpoint);assert.equal(options.headers.Urgency,'high');assert.equal(options.headers.TTL,'300');
+   return new Response(JSON.stringify({reason:'BadJwtToken',private:'DO_NOT_EXPOSE'}),{status:403});
+  };
+  let r=await handle(post('/test'),env);assert.equal(r.status,502);const error=(await r.json()).error;
+  assert.match(error,/HTTP 403: BadJwtToken/);assert.doesNotMatch(error,/DO_NOT_EXPOSE/);
+  globalThis.fetch=async()=>{throw new TypeError('private endpoint details')};
+  r=await handle(post('/test'),env);assert.equal(r.status,502);const message=(await r.json()).error;
+  assert.match(message,/connection to push provider \(TypeError\)/);assert.doesNotMatch(message,/private endpoint/);
+  globalThis.fetch=async()=>new Response(null,{status:201});r=await handle(post('/test'),env);assert.equal(r.status,200);
+ }finally{globalThis.fetch=saved;}
+});

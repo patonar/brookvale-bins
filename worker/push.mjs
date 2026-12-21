@@ -25,8 +25,27 @@ export async function vapid(jwk,aud){
  const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,enc.encode(input));
  return 'vapid t='+input+'.'+b64(sig)+', k='+publicKey(jwk);
 }
-export async function send(sub,payload,jwk){
- const [body,authorization]=await Promise.all([encrypt(sub,payload),vapid(jwk,new URL(sub.endpoint).origin)]);
- const r=await fetch(sub.endpoint,{method:'POST',redirect:'error',headers:{Authorization:authorization,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:'14400',Urgency:'normal'},body,signal:AbortSignal.timeout(10000)});
+function pushFailure(stage,e){
+ const kind=['TypeError','AbortError','TimeoutError','DataError','OperationError','NotSupportedError','InvalidAccessError'].includes(e?.name)?e.name:'Error';
+ return Object.assign(new Error('Test delivery failed: '+stage+' ('+kind+').'),{status:502});
+}
+export async function send(sub,payload,jwk,{test=false,onReject=()=>{}}={}){
+ let body,authorization;
+ try{[body,authorization]=await Promise.all([encrypt(sub,payload),vapid(jwk,new URL(sub.endpoint).origin)]);}
+ catch(e){throw pushFailure('encryption or VAPID signing',e);}
+ let r;
+ try{
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),10000);
+  try{r=await fetch(sub.endpoint,{method:'POST',redirect:'error',headers:{Authorization:authorization,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:test?'300':'14400',Urgency:'high'},body,signal:controller.signal});}
+  finally{clearTimeout(timeout);}
+ }catch(e){throw pushFailure('connection to push provider',e);}
+ if(!r.ok){
+  // Apple reports short machine-readable reason codes. Never expose arbitrary
+  // provider bodies, subscription URLs, or encryption keys.
+  let reason='';
+  try{const data=await r.json();if(typeof data.reason==='string'&&/^[A-Za-z][A-Za-z0-9]{1,50}$/.test(data.reason))reason=data.reason;}catch{}
+  onReject(reason);
+ }
  return r.status;
 }

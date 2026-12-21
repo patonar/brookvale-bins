@@ -34,7 +34,7 @@ let reg,publicKey,sub,token,active=false;
 const keyBytes=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
 const secret=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 async function api(path,body){const r=await fetch(API+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const j=await r.json();if(!r.ok)throw Error(j.error||'Reminder service unavailable');return j}
-function controls(){ $('#enable').hidden=active;$('#enable').disabled=!reg||!publicKey;$('#test').hidden=!active;$('#disable').hidden=!sub; }
+function controls(){ $('#enable').hidden=active;$('#enable').disabled=!reg||!publicKey;$('#test').hidden=!active;$('#disable').hidden=!sub;$('#diagnostics').hidden=!active; }
 const payload=()=>({subscription:sub.toJSON(),token});
 async function init(){
  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -52,6 +52,9 @@ $('#enable').onclick=async()=>{
  await api('/subscribe',payload());active=true;status('Reminders enabled. Send a test to check your device.');
  }catch(e){status(e.message);}controls();
 };
-$('#test').onclick=async()=>{const b=$('#test');b.disabled=true;try{await api('/test',payload());status('Test accepted by push service. Check your notifications.')}catch(e){status(e.message)}finally{b.disabled=false}};
+let testReceipt=false;
+navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='brookvale-test-received'){testReceipt=true;status(e.data.displayed?'Test arrived on your device. Check Notification Centre.':'Test arrived, but your device could not display it. Check notification settings.')}});
+$('#test').onclick=async()=>{const b=$('#test');b.disabled=true;testReceipt=false;status('Sending test notification…');try{await api('/test',payload());if(!testReceipt)status('Test accepted by push service. Check your notifications.')}catch(e){status(e.message)}finally{b.disabled=false}};
+$('#local-test').onclick=async()=>{const node=$('#local-status');try{await reg.showNotification('Brookvale Bins device test',{body:'Your device can display notifications.',icon:new URL('icon-192.png',location.href).href,tag:'local-'+Date.now()});node.textContent='Device notification requested. Check Notification Centre.'}catch(e){node.textContent='Device notification failed. Check your notification permissions.'}};
 $('#disable').onclick=async()=>{try{if(token)await api('/unsubscribe',payload());await sub.unsubscribe();sub=null;active=false;token=null;localStorage.removeItem('brookvale-token');status('Reminders turned off.')}catch(e){status('Could not turn off reminders: '+e.message)}controls()};
 init();
