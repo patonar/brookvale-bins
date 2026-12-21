@@ -5,6 +5,7 @@ import csv
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import shutil
+import json
 
 ROOT = Path(__file__).resolve().parents[1]
 START = date(2026, 10, 21)
@@ -26,8 +27,8 @@ def load_events(path):
             raise ValueError(f'Duplicate event_id: {uid}')
         seen.add(uid)
         date.fromisoformat(row['date'])
-        if row['collection'] not in ('General waste', 'Recycling'):
-            raise ValueError('Collection must be General waste or Recycling')
+        if row['collection'] not in ('Black bins', 'Recycling'):
+            raise ValueError('Collection must be Black bins or Recycling')
     if not rows:
         raise ValueError('CSV must contain events')
     return sorted(rows, key=lambda row: (row['date'], row['event_id']))
@@ -51,7 +52,7 @@ def fold(line):
 def calendar(rows, stamp):
     lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Brookvale Bins//Collection Calendar//EN',
              'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Brookvale Bins',
-             'X-WR-CALDESC:Alternating weekly general waste and recycling collections.',
+             'X-WR-CALDESC:Alternating weekly black bins and recycling collections.',
              'REFRESH-INTERVAL;VALUE=DURATION:PT12H', 'X-PUBLISHED-TTL:PT12H']
     for row in rows:
         day = date.fromisoformat(row['date'])
@@ -78,6 +79,9 @@ def main():
     (args.output / 'brookvale-bins.ics').write_bytes(calendar(rows, stamp))
     shutil.copyfile(ROOT / 'index.html', args.output / 'index.html')
     shutil.copyfile(args.csv, args.output / 'collections.csv')
+    for asset in (ROOT / 'web').iterdir():
+        shutil.copyfile(asset, args.output / asset.name)
+    (args.output / 'collections.json').write_text(json.dumps(rows), encoding='utf-8')
     (args.output / '.nojekyll').touch()
     print(f'Generated {len(rows)} all-day events: {rows[0]["date"]} to {rows[-1]["date"]}')
 

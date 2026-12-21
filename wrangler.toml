@@ -1,0 +1,30 @@
+name = "brookvale-bins-push"
+main = "worker/index.mjs"
+compatibility_date = "2026-12-21"
+workers_dev = true
+preview_urls = false
+keep_vars = true
+[triggers]
+crons = ["0 18,19 * * *"]
+[[kv_namespaces]]
+binding = "SUBSCRIPTIONS"
+id = "41c976a890024c5eab507040641dbe58"
+[[ratelimits]]
+name = "API_LIMIT"
+namespace_id = "721601"
+simple = {limit = 12, period = 60}
+[[ratelimits]]
+name = "TEST_LIMIT"
+namespace_id = "721602"
+simple = {limit = 1, period = 60}
+
+[[queues.producers]]
+binding = "REMINDERS"
+queue = "brookvale-bins-reminders"
+
+[[queues.consumers]]
+queue = "brookvale-bins-reminders"
+max_batch_size = 1
+max_batch_timeout = 1
+max_retries = 2
+max_concurrency = 5

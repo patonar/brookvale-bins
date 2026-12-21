@@ -17,17 +17,61 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python scripts/worker_schedule.py
+      - run: npm test
       - run: python scripts/generate.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+  worker:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: python scripts/worker_schedule.py
+      - name: Initialise notification infrastructure if required
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_HIDE_BANNER: 'true'
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          npx --no-install wrangler queues info brookvale-bins-reminders || npx --no-install wrangler queues create brookvale-bins-reminders
+          npx --no-install wrangler secret list --format json > "$RUNNER_TEMP/brookvale-secret-names.json"
+          if python -c 'import json,sys; data=json.load(open(sys.argv[1])); assert isinstance(data,list); print("present" if any(x.get("name")=="VAPID_PRIVATE_JWK" for x in data) else "missing")' "$RUNNER_TEMP/brookvale-secret-names.json" > "$RUNNER_TEMP/brookvale-vapid-state"; then
+            if grep -qx missing "$RUNNER_TEMP/brookvale-vapid-state"; then
+              node scripts/vapid.mjs | npx --no-install wrangler secret put VAPID_PRIVATE_JWK
+            fi
+          else
+            echo "Could not verify existing VAPID secret; refusing to rotate a key."
+            exit 1
+          fi
+      - run: npm run deploy:worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Verify Worker public key
+        run: |
+          curl --fail --retry 3 --retry-all-errors -H 'Origin: https://patonar.github.io' https://brookvale-bins-push.patonar.workers.dev/public-key | python -c 'import json,sys; assert len(json.load(sys.stdin)["publicKey"]) == 87'
   deploy:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    needs: build
+    needs: [build, worker]
     permissions:
       pages: write
       id-token: write

@@ -12,13 +12,13 @@ spec.loader.exec_module(gen)
 
 class CalendarTests(unittest.TestCase):
     def test_two_year_schedule(self):
-        rows = [{'event_id': f'test-{i}@example.com', 'date': (gen.START + timedelta(weeks=i)).isoformat(), 'collection': 'General waste' if i % 2 == 0 else 'Recycling'} for i in range(105)]
+        rows = [{'event_id': f'test-{i}@example.com', 'date': (gen.START + timedelta(weeks=i)).isoformat(), 'collection': 'Black bins' if i % 2 == 0 else 'Recycling'} for i in range(105)]
         self.assertEqual(len(rows), 105)
         self.assertEqual(rows[0]['date'], '2026-10-21')
         self.assertEqual(rows[-1]['date'], '2028-10-18')
         for i, row in enumerate(rows):
             self.assertEqual(date.fromisoformat(row['date']), gen.START + timedelta(weeks=i))
-            self.assertEqual(row['collection'], 'General waste' if i % 2 == 0 else 'Recycling')
+            self.assertEqual(row['collection'], 'Black bins' if i % 2 == 0 else 'Recycling')
         data = gen.calendar(rows, '20261017T000000Z')
         self.assertEqual(data.count(b'BEGIN:VEVENT\r\n'), 105)
         self.assertIn(b'DTSTART;VALUE=DATE:20261021\r\nDTEND;VALUE=DATE:20261022', data)
@@ -43,10 +43,20 @@ class CalendarTests(unittest.TestCase):
         self.assertIn('UID:' + uid, data)
         self.assertIn('DTSTART;VALUE=DATE:20261022', data)
 
+    def test_festive_changes_and_all_stable_ids(self):
+        rows = gen.load_events(ROOT / 'collections.csv')
+        by_id = {r['event_id']: r for r in rows}
+        for i in range(105):
+            day = gen.START + timedelta(weeks=i)
+            uid = f'brookvale-{day:%Y%m%d}@patonar.github.io'
+            expected = {'2026-12-30': '2026-12-31', '2027-01-06': '2027-01-07'}.get(day.isoformat(), day.isoformat())
+            self.assertEqual(by_id[uid]['date'], expected)
+            self.assertEqual(by_id[uid]['collection'], 'Black bins' if i % 2 == 0 else 'Recycling')
+
     def test_duplicate_ids_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'bad.csv'
-            path.write_text('event_id,date,collection\nx,2026-10-21,General waste\nx,2026-10-28,Recycling\n')
+            path.write_text('event_id,date,collection\nx,2026-10-21,Black bins\nx,2026-10-28,Recycling\n')
             with self.assertRaisesRegex(ValueError, 'Duplicate'):
                 gen.load_events(path)
 

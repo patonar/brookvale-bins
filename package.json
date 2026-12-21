@@ -1,0 +1,1 @@
+{"name":"brookvale-bins","private":true,"type":"module","scripts":{"test":"node --test tests/worker.test.mjs","build:worker":"python3 scripts/worker_schedule.py","deploy:worker":"wrangler deploy"},"devDependencies":{"wrangler":"4.176.0"}}
