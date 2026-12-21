@@ -103,3 +103,57 @@ test('test request is high urgency and provider errors are reported safely',asyn
   globalThis.fetch=async()=>new Response(null,{status:201});r=await handle(post('/test'),env);assert.equal(r.status,200);
  }finally{globalThis.fetch=saved;}
 });
+
+test('admin authentication, no secret or device identifiers in responses, origin check, concurrency and date validation',async()=>{
+ const {env,storage}=fixture();const password='test-only-password-abcdef12345';
+ const {editDate,parseCSV}=await import('../worker/admin.mjs');
+ const future=rows.find(r=>r.date==='2028-10-04'),source=rows.map(r=>[r.event_id,r.date,r.collection].join(',')).join('\r\n');
+ const csv='event_id,date,collection\r\n'+source+'\r\n';
+ const original=parseCSV(csv);
+ assert.throws(()=>editDate(original,future.event_id,'2028-10-04','2028-10-04'),/future/);
+ assert.throws(()=>editDate(original,future.event_id,'2028-02-30','2028-01-01'),/valid/);
+ assert.throws(()=>editDate(original,future.event_id,'2028-10-11','2028-01-01'),/already/);
+ assert.throws(()=>editDate(original,future.event_id,'2028-10-20','2028-01-01'),/14 days/);
+ assert.deepEqual(editDate(original,future.event_id,'2028-10-05','2028-01-01').find(r=>r.event_id===future.event_id),{...future,date:'2028-10-05'});
+ const request=(path,opts={})=>new Request('https://example.workers.dev/admin'+path,opts);
+ assert.equal((await handle(request('/'),env)).status,200);
+ assert.equal((await handle(request('/api/status'),env)).status,503);
+ env.ADMIN_PASSWORD=password;env.GITHUB_SCHEDULE_TOKEN='github-secret-test';env.ANALYTICS_READ_TOKEN='analytic-secret-test';
+ const auth={Authorization:'Bearer '+password};
+ assert.equal((await handle(request('/api/status'),env)).status,401);
+ assert.equal((await handle(request('/api/status',{headers:{...auth,'Sec-Fetch-Site':'cross-site'}}),env)).status,403);
+ storage.set('sub:'+'a'.repeat(64),'{"private":"SECRET_DEVICE"}');storage.set('sent:example','1');
+ let puts=0,commit;
+ const saved=globalThis.fetch;
+ try{
+ globalThis.fetch=async(url,opts)=>{
+  if(url.includes('analytics_engine'))return Response.json({data:[{metric:'opens',total:12}]});
+  if(url.includes('patonar.github.io/brookvale-bins/collections.json'))return Response.json(rows);
+  assert.ok(url.startsWith('https://api.github.com/repos/patonar/brookvale-bins/contents/collections.csv'));
+  if(opts.method==='PUT'){puts++;commit=JSON.parse(opts.body);return Response.json({commit:{sha:'b'.repeat(40)}});}
+  return Response.json({encoding:'base64',content:btoa(csv),sha:'a'.repeat(40)});
+ };
+ const r=await handle(request('/api/status',{headers:auth}),env);assert.equal(r.status,200);assert.equal(r.headers.get('Cache-Control'),'no-store');
+ const data=await r.json();assert.equal(data.registered,1);assert.equal(data.counts.opens,12);assert.equal(data.source.rows.length,rows.length);assert.equal(data.pagesMatch,true);
+ assert.doesNotMatch(JSON.stringify(data),/SECRET_DEVICE|sub:|github-secret-test|analytic-secret-test/);
+ const change=(body,origin='https://example.workers.dev')=>request('/api/date',{method:'POST',headers:{...auth,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const good={eventId:future.event_id,date:'2028-10-05',sha:'a'.repeat(40)};
+ assert.equal((await handle(change(good,'https://evil.test'),env)).status,403);
+ assert.equal((await handle(change({...good,sha:'c'.repeat(40)}),env)).status,409);
+ assert.equal((await handle(change({...good,date:'2028-10-11'}),env)).status,400);
+ assert.equal(puts,0);
+ assert.equal((await handle(change(good),env)).status,200);
+ assert.equal(puts,1);assert.equal(commit.sha,good.sha);assert.equal(commit.branch,'main');
+ const changed=parseCSV(atob(commit.content));assert.equal(changed.length,rows.length);
+ assert.deepEqual(changed.map(r=>r.event_id),original.map(r=>r.event_id));assert.equal(changed.find(r=>r.event_id===future.event_id).date,'2028-10-05');
+ }finally{globalThis.fetch=saved;}
+});
+
+test('aggregate metric tracking never exposes device identifiers or changes subscriptions',async()=>{
+ const {env,storage}=fixture();const events=[];env.ANALYTICS={writeDataPoint:p=>events.push(p)};
+ await handle(post('/visit',{}),env);await handle(post('/subscribe'),env);await handle(post('/subscribe'),env);
+ assert.deepEqual(events.map(e=>e.blobs),[['opens'],['subscribe']]);assert.equal(storage.size,1);
+ assert.doesNotMatch(JSON.stringify(events),/endpoint|token|p256dh/);
+ env.ANALYTICS={writeDataPoint(){throw Error('analytics down')}};
+ assert.equal((await handle(post('/visit',{}),env)).status,200);
+});

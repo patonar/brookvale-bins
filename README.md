@@ -112,3 +112,19 @@ notification tags mitigate duplicates. No analytics or third-party push
 service is used. CORS is not authentication: other pages on the same
 GitHub Pages origin share that origin, and non-browser clients can forge it.
 No public API accepts arbitrary notification content.
+
+## Private admin dashboard
+
+Open https://brookvale-bins-push.patonar.workers.dev/admin/ after configuring the following **Worker runtime secrets** in Cloudflare (Workers & Pages → brookvale-bins-push → Settings → Variables and Secrets, type Secret).
+
+- `ADMIN_PASSWORD`: unique random password, at least 24 characters; store in your password manager. No default. Without it, private API routes are disabled.
+- `GITHUB_SCHEDULE_TOKEN`: fine-grained GitHub personal access token, limited to `patonar/brookvale-bins`, repository **Contents: Read and write** only (Metadata read is automatically included). Give it an expiry date and rotate when needed. No workflow permission is required. The token stays in the Worker, not the browser.
+- `ANALYTICS_READ_TOKEN` (optional): Cloudflare API token with **Account Analytics: Read** for your account. Used only to query the `brookvale_metrics` Analytics Engine dataset. Without it the registered-device count and date editor still work; activity totals are unavailable.
+
+Do not paste any credentials in source, chat or a public issue. The existing VAPID secret and GitHub deployment secrets must not be replaced.
+
+The dashboard login keeps the password in page memory only; sign out reloads the page. Each private API request is authenticated and rate-limited. The unauthenticated sign-in page contains no private data, and admin API responses are not cached or shared over CORS. Registered devices are counted by the `sub:` KV prefix; no device identifiers or push credentials are returned.
+
+Usage metrics cover the preceding seven days, from the date this instrumentation is deployed. App opens are approximate (not unique individuals or calendar-only users); accepted push requests are not proof of display; failures count attempts, including retries. Analytics records only event type and count, with no device identifiers. The dataset is created automatically on first write, with optional read-only access. Usage signals never interrupt reminder delivery.
+
+Date edits apply only to future collections, within two weeks of the original Wednesday, preserving the order and avoiding duplicate dates. The Worker reads the current GitHub CSV, validates it and commits the change with the exact file SHA to prevent concurrent overwrites. The established GitHub Actions workflow redeploys the Worker and Pages feed. Check the workflow linked from the admin view before relying on the new date; already-sent reminders cannot be recalled and calendar clients refresh on their own schedules. A failed deployment leaves the saved date in GitHub, and can be retried via Actions. All collection IDs, published URLs, and existing push credentials are retained.

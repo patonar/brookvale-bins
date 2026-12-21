@@ -1,6 +1,7 @@
 import rows from './collections.json' with {type:'json'};
 import {bytes,publicKey,send} from './push.mjs';
 import {due,reminder,CAPACITY} from './schedule.mjs';
+import {admin,metric} from './admin.mjs';
 const ORIGIN='https://patonar.github.io';
 const enc=new TextEncoder();
 const headers={'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Cache-Control':'no-store','Content-Type':'application/json','Vary':'Origin','X-Content-Type-Options':'nosniff'};
@@ -20,10 +21,12 @@ export function validate(s){
 async function body(req){const reader=req.body?.getReader();if(!reader)throw fail('Missing body');let size=0,result='';const decoder=new TextDecoder();for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>4096){await reader.cancel();throw fail('Body too large',413)}result+=decoder.decode(value,{stream:true})}return JSON.parse(result+decoder.decode())}
 async function limit(binding,key){if(!(await binding.limit({key})).success)throw fail('Please wait before trying again.',429)}
 export async function handle(req,env){
+ if(new URL(req.url).pathname.startsWith('/admin'))return admin(req,env);
  if(req.headers.get('Origin')!==ORIGIN)return reply({error:'Origin not allowed'},403);
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  const path=new URL(req.url).pathname;
  try{
+ if(path==='/visit'&&req.method==='POST'){await limit(env.API_LIMIT,'visit:'+(req.headers.get('CF-Connecting-IP')||'unknown'));metric(env,'opens');return reply({ok:true});}
  const jwk=JSON.parse(env.VAPID_PRIVATE_JWK||'null');if(!jwk?.d)throw fail('Reminders are not configured',503);
  if(path==='/public-key'&&req.method==='GET')return reply({publicKey:publicKey(jwk)});
  if(req.method!=='POST'||!['/subscribe','/unsubscribe','/test'].includes(path))return reply({error:'Not found'},404);
@@ -39,6 +42,7 @@ export async function handle(req,env){
   // Renew at most weekly, so reopening the app does not consume writes.
   if(!old||Date.now()-old.updated>7*86400000||JSON.stringify(old.subscription)!==JSON.stringify(s))
     await env.SUBSCRIPTIONS.put(key,JSON.stringify({subscription:s,tokenHash,updated:Date.now()}),{expirationTtl:365*86400});
+  if(!old)metric(env,'subscribe');
   return reply({ok:true});
  }
  if(path==='/unsubscribe'){if(old)await env.SUBSCRIPTIONS.delete(key);return reply({ok:true});}
@@ -75,11 +79,12 @@ export async function consume(message,env,deliver=send,now=new Date()){
   if(await kv.get(marker)){message.ack();return}
   const entry=await kv.get(name,'json');if(!entry){message.ack();return}
   const code=await deliver(validate(entry.subscription),reminder(event),JSON.parse(env.VAPID_PRIVATE_JWK));
-  if(code===404||code===410){await kv.delete(name);message.ack();return}
-  if(code>=200&&code<300){await kv.put(marker,'1',{expirationTtl:14*86400});message.ack();return}
+  if(code===404||code===410){await kv.delete(name);metric(env,'expired');message.ack();return}
+  if(code>=200&&code<300){await kv.put(marker,'1',{expirationTtl:14*86400});metric(env,'accepted');message.ack();return}
+  metric(env,'failed');
   if(code===429||code>=500){message.retry({delaySeconds:60});return}
   console.warn('Push service rejected reminder',code);message.ack();
- }catch{message.retry({delaySeconds:60});}
+ }catch{metric(env,'failed');message.retry({delaySeconds:60});}
 }
 export default {fetch:handle,scheduled(controller,env,ctx){ctx.waitUntil(runSchedule(new Date(controller.scheduledTime),env));},
  async queue(batch,env){for(const message of batch.messages)await consume(message,env);}};

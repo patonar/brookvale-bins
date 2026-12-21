@@ -26,7 +26,7 @@
 <label for="feed">Calendar address</label><input readonly id="feed" value="https://patonar.github.io/brookvale-bins/brookvale-bins.ics">
 <p><a href="brookvale-bins.ics" download>Download a one-time copy</a>. Downloads won't receive future changes. Calendar-provided alarms may be ignored by some apps.</p></details>
 </section>
-<footer>Independent neighbourhood calendar. Check council notices for last-minute changes. Dates through October 2028. <a href="https://github.com/patonar/brookvale-bins">Report a correction</a>.</footer>
+<footer>Independent neighbourhood calendar. Anonymous aggregate usage counts help maintain the service. Check council notices for last-minute changes. Dates through October 2028. <a href="https://github.com/patonar/brookvale-bins">Report a correction</a>.</footer>
 </main>
 <dialog id="reminder-dialog" aria-labelledby="reminder-title">
 <div class="dialog-heading"><h2 id="reminder-title">Bin reminders</h2><button type="button" id="close-reminders" class="secondary close-button" aria-label="Close reminder settings">×</button></div>
@@ -36,7 +36,7 @@
 <button id="install" hidden>Install app</button>
 <div class="actions"><button id="enable" disabled>Enable reminders</button><button id="test" class="secondary" hidden>Send test</button><button id="disable" class="secondary" hidden>Turn off</button><button id="retry-reminders" class="secondary" hidden>Try again</button></div>
 <p id="push-status" role="status" aria-live="polite">Checking notification support…</p><details id="diagnostics" hidden><summary>Notification troubleshooting</summary><p>Check whether your device can display notifications without using the push service.</p><button id="local-test" class="secondary">Test device notification</button><p id="local-status" role="status"></p></details>
-<details><summary>Privacy &amp; reminders</summary><p>No account required. To deliver reminders we store your browser's push endpoint and encryption keys, plus a random device credential hash. Turn off reminders to remove your subscription. Inactive subscriptions expire after 365 days; opening the app renews them. Your device settings, connectivity and Focus may delay or block alerts.</p></details>
+<details><summary>Privacy &amp; reminders</summary><p>No account required. We count app opens and reminder outcomes without storing visitor identifiers. To deliver reminders we store your browser's push endpoint and encryption keys, plus a random device credential hash. Turn off reminders to remove your subscription. Inactive subscriptions expire after 365 days; opening the app renews them. Your device settings, connectivity and Focus may delay or block alerts.</p></details>
 </dialog>
 
 <script type="module" src="app.js"></script></body></html>

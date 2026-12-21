@@ -1,5 +1,6 @@
 const $=s=>document.querySelector(s);
 const API='https://brookvale-bins-push.patonar.workers.dev';
+fetch(API+'/visit',{method:'POST',keepalive:true}).catch(()=>{});
 const FEED='https://patonar.github.io/brookvale-bins/brookvale-bins.ics';
 const fmt=new Intl.DateTimeFormat('en-GB',{dateStyle:'full',timeZone:'UTC'});
 const ukToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
