@@ -6,5 +6,10 @@ export function due(when,rows){
  const tomorrow=new Date(Date.UTC(+p.year,+p.month-1,+p.day+1)).toISOString().slice(0,10);
  const event=rows.find(r=>r.date===tomorrow);return event?{event}:null;
 }
-export function reminder(event){const revised=!event.event_id.includes(event.date.replaceAll('-',''));
- return {title:event.collection+' tomorrow!',body:'Put your '+(event.collection==='Black bins'?'black':'green recycling')+' bin out tonight.'+(revised?' Your collection date has changed.':''),tag:event.event_id};}
+export function reminder(event){
+ const revised=!event.event_id.includes(event.date.replaceAll('-',''));
+ const bin=event.collection==='Black bins'?'black':'green recycling';
+ const date=new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(event.date+'T00:00:00Z'));
+ const body=revised?"Don't forget to put your "+bin+" bin out tonight. Collection is "+date+" this week.":'Put your '+bin+' bin out tonight.';
+ return {title:event.collection+' tomorrow!',body,tag:event.event_id};
+}

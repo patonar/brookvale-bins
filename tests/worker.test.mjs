@@ -23,7 +23,9 @@ test('winter, summer and revised dates: 19:00 UK local only',()=>{
  assert.equal(due(new Date('2026-12-29T19:00Z'),rows),null);
  assert.equal(due(new Date('2027-06-08T18:00Z'),rows).event.date,'2027-06-09');
  assert.equal(due(new Date('2027-06-08T19:00Z'),rows),null);
- assert.match(reminder(due(new Date('2026-12-30T19:00Z'),rows).event).body,/changed/);
+ assert.equal(reminder(due(new Date('2026-12-30T19:00Z'),rows).event).body,"Don't forget to put your black bin out tonight. Collection is Thursday 31 December this week.");
+ assert.equal(reminder(due(new Date('2027-01-06T19:00Z'),rows).event).body,"Don't forget to put your green recycling bin out tonight. Collection is Thursday 7 January this week.");
+ assert.equal(reminder(due(new Date('2026-12-22T19:00Z'),rows).event).body,'Put your green recycling bin out tonight.');
 });
 test('Web Push ciphertext decrypts with independent Node crypto implementation',async()=>{
  const payload={title:'Black bins tomorrow!',body:'Put your black bin out tonight.'};
