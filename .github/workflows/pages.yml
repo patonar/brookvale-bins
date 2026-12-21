@@ -65,7 +65,16 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Verify Worker public key
         run: |
-          curl --fail --retry 3 --retry-all-errors -H 'Origin: https://patonar.github.io' https://brookvale-bins-push.patonar.workers.dev/public-key | python -c 'import json,sys; assert len(json.load(sys.stdin)["publicKey"]) == 87'
+          set -euo pipefail
+          for attempt in {1..12}; do
+            if curl --silent --show-error --fail --max-time 15 -H 'Origin: https://patonar.github.io' https://brookvale-bins-push.patonar.workers.dev/public-key | python -c 'import json,sys,base64; key=json.load(sys.stdin)["publicKey"]; assert len(key)==87 and len(base64.urlsafe_b64decode(key+"="))==65' 2>/dev/null; then
+              echo "Worker public key verified."
+              exit 0
+            fi
+            echo "Waiting for Worker propagation (attempt $attempt/12)"
+            sleep 5
+          done
+          exit 1
   deploy:
     environment:
       name: github-pages
