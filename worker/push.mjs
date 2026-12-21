@@ -25,21 +25,28 @@ export async function vapid(jwk,aud){
  const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,enc.encode(input));
  return 'vapid t='+input+'.'+b64(sig)+', k='+publicKey(jwk);
 }
-function pushFailure(stage,e){
+function pushFailure(stage,e,synthetic=false){
  const kind=['TypeError','AbortError','TimeoutError','DataError','OperationError','NotSupportedError','InvalidAccessError'].includes(e?.name)?e.name:'Error';
- return Object.assign(new Error('Test delivery failed: '+stage+' ('+kind+').'),{status:502});
+ // Only expose the raw diagnostic for our fixed, deliberately invalid test
+ // endpoint, where no subscriber URL or keys are involved. Strip URLs and
+ // long opaque strings regardless.
+ const detail=synthetic&&typeof e?.message==='string'?' '+e.message.replace(/https?:\/\/[^\s]+/g,'[url]').replace(/[A-Za-z0-9_+=/.-]{32,}/g,'[redacted]').replace(/[\r\n]/g,' ').slice(0,180):'';
+ return Object.assign(new Error('Test delivery failed: '+stage+' ('+kind+').'+detail),{status:502});
 }
 export async function send(sub,payload,jwk,{test=false,onReject=()=>{}}={}){
  let body,authorization;
  try{[body,authorization]=await Promise.all([encrypt(sub,payload),vapid(jwk,new URL(sub.endpoint).origin)]);}
  catch(e){throw pushFailure('encryption or VAPID signing',e);}
- let r;
+ const synthetic=test&&sub.endpoint==='https://web.push.apple.com/__brookvale_connectivity_check_invalid__';
+ let r,request;
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),10000);
  try{
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),10000);
-  try{r=await fetch(sub.endpoint,{method:'POST',redirect:'error',headers:{Authorization:authorization,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:test?'300':'14400',Urgency:'high'},body,signal:controller.signal});}
-  finally{clearTimeout(timeout);}
- }catch(e){throw pushFailure('connection to push provider',e);}
+  try{request=new Request(sub.endpoint,{method:'POST',redirect:'manual',headers:{Authorization:authorization,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:test?'300':'14400',Urgency:'high'},body:body.buffer,signal:controller.signal});}
+  catch(e){throw pushFailure('building push request',e,synthetic);}
+  try{r=await fetch(request);}
+  catch(e){throw pushFailure('connection to push provider',e,synthetic);}
+ }finally{clearTimeout(timeout);}
  if(!r.ok){
   // Apple reports short machine-readable reason codes. Never expose arbitrary
   // provider bodies, subscription URLs, or encryption keys.

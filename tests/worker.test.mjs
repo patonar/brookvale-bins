@@ -89,8 +89,8 @@ test('test request is high urgency and provider errors are reported safely',asyn
  const {env}=fixture();await handle(post('/subscribe'),env);
  const saved=globalThis.fetch;
  try{
-  globalThis.fetch=async(url,options)=>{
-   assert.equal(url,sub.endpoint);assert.equal(options.headers.Urgency,'high');assert.equal(options.headers.TTL,'300');
+  globalThis.fetch=async(request)=>{
+   assert.equal(request.url,sub.endpoint);assert.equal(request.headers.get('Urgency'),'high');assert.equal(request.headers.get('TTL'),'300');assert.equal(request.redirect,'manual');
    return new Response(JSON.stringify({reason:'BadJwtToken',private:'DO_NOT_EXPOSE'}),{status:403});
   };
   let r=await handle(post('/test'),env);assert.equal(r.status,502);const error=(await r.json()).error;
