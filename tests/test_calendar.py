@@ -1,4 +1,7 @@
 import csv
+import re
+import subprocess
+import sys
 from datetime import date, timedelta
 import importlib.util
 from pathlib import Path
@@ -52,6 +55,20 @@ class CalendarTests(unittest.TestCase):
             expected = {'2026-12-30': '2026-12-31', '2027-01-06': '2027-01-07'}.get(day.isoformat(), day.isoformat())
             self.assertEqual(by_id[uid]['date'], expected)
             self.assertEqual(by_id[uid]['collection'], 'Black bins' if i % 2 == 0 else 'Recycling')
+
+    def test_shell_assets_and_service_worker_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([sys.executable, str(ROOT / 'scripts/generate.py'), '--output', tmp], check=True, capture_output=True)
+            output = Path(tmp)
+            html = (output / 'index.html').read_text()
+            worker = (output / 'sw.js').read_text()
+            assets = [re.search(r'src="(app\.[a-f0-9]+\.js)"', html).group(1),
+                      re.search(r'href="(style\.[a-f0-9]+\.css)"', html).group(1)]
+            for name, original in zip(assets, ['app.js', 'style.css']):
+                self.assertEqual((output / name).read_bytes(), (ROOT / 'web' / original).read_bytes())
+                self.assertIn(f"'./{name}'", worker)
+            self.assertIn('brookvale-' + assets[0].split('.')[1], worker)
+            self.assertNotIn('__BUILD_ID__', worker)
 
     def test_duplicate_ids_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import shutil
 import json
+import hashlib
 
 ROOT = Path(__file__).resolve().parents[1]
 START = date(2026, 10, 21)
@@ -77,10 +78,20 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     (args.output / 'brookvale-bins.ics').write_bytes(calendar(rows, stamp))
-    shutil.copyfile(ROOT / 'index.html', args.output / 'index.html')
+    # Fingerprint the shell so a cached old JS/CSS cannot run against new HTML.
+    shell = (ROOT / 'index.html').read_text(encoding='utf-8')
+    sources = {name: (ROOT / 'web' / name).read_bytes() for name in ('app.js', 'style.css', 'sw.js')}
+    build_id = hashlib.sha256(shell.encode() + b''.join(sources.values())).hexdigest()[:16]
+    app_file, style_file = f'app.{build_id}.js', f'style.{build_id}.css'
+    shell = shell.replace('src="app.js"', f'src="{app_file}"').replace('href="style.css"', f'href="{style_file}"')
+    (args.output / 'index.html').write_text(shell, encoding='utf-8')
     shutil.copyfile(args.csv, args.output / 'collections.csv')
     for asset in (ROOT / 'web').iterdir():
         shutil.copyfile(asset, args.output / asset.name)
+    (args.output / app_file).write_bytes(sources['app.js'])
+    (args.output / style_file).write_bytes(sources['style.css'])
+    sw = sources['sw.js'].decode().replace('__BUILD_ID__', build_id).replace('__APP_FILE__', app_file).replace('__STYLE_FILE__', style_file)
+    (args.output / 'sw.js').write_text(sw, encoding='utf-8')
     (args.output / 'collections.json').write_text(json.dumps(rows), encoding='utf-8')
     (args.output / '.nojekyll').touch()
     print(f'Generated {len(rows)} all-day events: {rows[0]["date"]} to {rows[-1]["date"]}')
