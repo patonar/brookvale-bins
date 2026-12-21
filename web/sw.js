@@ -1,4 +1,4 @@
-const CACHE='brookvale-v2.1';
+const CACHE='brookvale-v2.2';
 const FILES=['./','./style.css','./app.js','./collections.json','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('brookvale-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

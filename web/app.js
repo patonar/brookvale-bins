@@ -30,19 +30,35 @@ refresh();setInterval(()=>{if(rows.length)render()},60000);document.addEventList
 $('#copy').onclick=async()=>{try{await navigator.clipboard.writeText(FEED);$('#copy-status').textContent='Calendar address copied.'}catch{$('#feed').closest('details').open=true;$('#feed').select();$('#copy-status').textContent='Select and copy the address.'}};
 let installPrompt;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('#install').hidden=false});$('#install').onclick=async()=>{if(installPrompt){await installPrompt.prompt();installPrompt=null;$('#install').hidden=true}};
 const status=s=>$('#push-status').textContent=s;
-let reg,publicKey,sub,token,active=false;
+let reg,publicKey,sub,token,active=false,checking=true,setupUnavailable=false;
+const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const android=/Android/i.test(navigator.userAgent);
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+const dialog=$('#reminder-dialog');
+$('#manage-reminders').onclick=()=>dialog.showModal();
+$('#close-reminders').onclick=()=>dialog.close();
+dialog.addEventListener('close',()=>$('#manage-reminders').focus());
 const keyBytes=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
 const secret=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 async function api(path,body){const r=await fetch(API+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const j=await r.json();if(!r.ok)throw Error(j.error||'Reminder service unavailable');return j}
-function controls(){ $('#enable').hidden=active;$('#enable').disabled=!reg||!publicKey;$('#test').hidden=!active;$('#disable').hidden=!sub;$('#diagnostics').hidden=!active; }
+function controls(){
+ $('#enable').hidden=active||setupUnavailable;$('#enable').disabled=!reg||!publicKey;
+ $('#test').hidden=!active;$('#disable').hidden=!sub;$('#diagnostics').hidden=!active;
+ $('#install-help').hidden=!(ios&&!standalone&&!active);
+ $('#android-help').hidden=!(android&&!active&&!setupUnavailable);
+ $('#reminder-label').textContent=active?'Reminders enabled':'Bin reminders';
+ $('#reminder-summary-status').textContent=checking?'Checking notification support…':active?'7 pm the evening before':setupUnavailable?'See setup options':'Get a reminder the evening before';
+ $('#manage-reminders').textContent=active||sub?'Manage':'Set up';
+ $('.reminder-summary').classList.toggle('reminders-active',active);
+ $('#reminder-icon').textContent=active?'✓':'🔔';
+}
 const payload=()=>({subscription:sub.toJSON(),token});
 async function init(){
- const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
- if(ios&&!matchMedia('(display-mode: standalone)').matches&&!navigator.standalone){$('#install-help').hidden=false;status('Install the web app to enable reminders on iPhone.');}
- if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window)){status(ios?'Open the installed Home Screen web app to enable reminders.':'This browser does not support push reminders. Use the calendar instead.');return;}
+ if(ios&&!standalone){checking=false;setupUnavailable=true;status('Install the web app to enable reminders on iPhone.');controls();return;}
+ if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window)){checking=false;setupUnavailable=true;status('This browser does not support push reminders. Use the calendar instead.');controls();return;}
  try{await navigator.serviceWorker.register('sw.js');reg=await navigator.serviceWorker.ready;sub=await reg.pushManager.getSubscription();token=localStorage.getItem('brookvale-token');publicKey=(await api('/public-key')).publicKey;
  if(sub&&token&&Notification.permission==='granted'){await api('/subscribe',payload());active=true;status('Reminders enabled on this device.');}else status(Notification.permission==='denied'?'Notifications blocked. Allow them in your device settings.':'Reminders are optional.');
- }catch(e){status('Reminder service not available: '+e.message);}controls();
+ }catch(e){status('Reminder service not available: '+e.message);setupUnavailable=true;}checking=false;controls();
 }
 $('#enable').onclick=async()=>{
  $('#enable').disabled=true;

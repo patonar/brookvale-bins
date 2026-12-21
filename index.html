@@ -12,15 +12,12 @@
 <p id="next-note"></p><p id="stale" hidden>Offline: showing saved dates. Check for updates when connected.</p>
 </section>
 <section id="exception" class="notice" hidden><strong>Revised collection dates</strong><ul id="exception-list"></ul></section>
-<section class="panel" aria-labelledby="reminder-title"><h2 id="reminder-title">Never miss bin day</h2>
-<p>Get a free reminder around 7 pm the evening before your collection.</p>
-<p id="install-help" hidden>On iPhone, open in Safari, tap Share → Add to Home Screen, then open Brookvale Bins from your Home Screen.</p>
-<button id="install" hidden>Install app</button>
-<div class="actions"><button id="enable" disabled>Enable reminders</button><button id="test" class="secondary" hidden>Send test</button><button id="disable" class="secondary" hidden>Turn off</button></div>
-<p id="push-status" role="status" aria-live="polite">Checking notification support…</p><details id="diagnostics" hidden><summary>Notification troubleshooting</summary><p>Check whether your device can display notifications without using the push service.</p><button id="local-test" class="secondary">Test device notification</button><p id="local-status" role="status"></p></details>
-<details><summary>Privacy &amp; reminders</summary><p>No account required. To deliver reminders we store your browser's push endpoint and encryption keys, plus a random device credential hash. Turn off reminders to remove your subscription. Inactive subscriptions expire after 365 days; opening the app renews them. Your device settings, connectivity and Focus may delay or block alerts.</p></details>
-</section>
 <section class="panel"><h2>Upcoming collections</h2><ul id="upcoming"></ul></section>
+<section class="panel reminder-summary" aria-labelledby="reminder-label">
+<span id="reminder-icon" class="reminder-icon" aria-hidden="true">🔔</span>
+<div class="reminder-copy"><h2 id="reminder-label">Bin reminders</h2><p id="reminder-summary-status" aria-live="polite">Checking notification support…</p></div>
+<button type="button" id="manage-reminders" class="secondary">Set up</button>
+</section>
 <section class="panel"><h2>Add to your calendar</h2><p>Already subscribed? You don't need to do anything.</p>
 <a class="primary" href="webcal://patonar.github.io/brookvale-bins/brookvale-bins.ics">Add to Apple Calendar</a>
 <button class="secondary" id="copy">Copy calendar address</button>
@@ -30,4 +27,16 @@
 <p><a href="brookvale-bins.ics" download>Download a one-time copy</a>. Downloads won't receive future changes. Calendar-provided alarms may be ignored by some apps.</p></details>
 </section>
 <footer>Independent neighbourhood calendar. Check council notices for last-minute changes. Dates through October 2028. <a href="https://github.com/patonar/brookvale-bins">Report a correction</a>.</footer>
-</main><script type="module" src="app.js"></script></body></html>
+</main>
+<dialog id="reminder-dialog" aria-labelledby="reminder-title">
+<div class="dialog-heading"><h2 id="reminder-title">Bin reminders</h2><button type="button" id="close-reminders" class="secondary close-button" aria-label="Close reminder settings">×</button></div>
+<p>Get a free reminder around 7 pm the evening before your collection.</p>
+<p id="install-help" hidden>On iPhone, open in Safari, tap Share → Add to Home Screen, then open Brookvale Bins from your Home Screen.</p>
+<p id="android-help" hidden>You can enable reminders without installing the app. Open in Chrome, tap Enable reminders and allow notifications. Installing the app is optional.</p>
+<button id="install" hidden>Install app</button>
+<div class="actions"><button id="enable" disabled>Enable reminders</button><button id="test" class="secondary" hidden>Send test</button><button id="disable" class="secondary" hidden>Turn off</button></div>
+<p id="push-status" role="status" aria-live="polite">Checking notification support…</p><details id="diagnostics" hidden><summary>Notification troubleshooting</summary><p>Check whether your device can display notifications without using the push service.</p><button id="local-test" class="secondary">Test device notification</button><p id="local-status" role="status"></p></details>
+<details><summary>Privacy &amp; reminders</summary><p>No account required. To deliver reminders we store your browser's push endpoint and encryption keys, plus a random device credential hash. Turn off reminders to remove your subscription. Inactive subscriptions expire after 365 days; opening the app renews them. Your device settings, connectivity and Focus may delay or block alerts.</p></details>
+</dialog>
+
+<script type="module" src="app.js"></script></body></html>
